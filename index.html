@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>SHOUT FOR 17th</title>
+    <link rel="icon" type="image/png" href="TemplateData/favicon.png">
+    <!--
+      SHOUT FOR 17th WebGL page (Mouthful Mayhem → Build Playable Prototype selects it in Player Settings).
+      - The canvas always fills the browser window: no Unity footer, no fixed 960x600 box, no scrollbars.
+        Unity sizes its drawing buffer to the canvas (CSS size x devicePixelRatio) and the UI canvas scaler
+        (Expand) fits the 1920x1080 layout inside whatever shape the window has.
+      - The Fullscreen button (#sf17-fullscreen, bottom-right) lives here in the page, not in the Unity UI. It puts the
+        whole game wrapper (#sf17-root: canvas + loader + button) into browser fullscreen and keeps its icon in sync
+        with fullscreenchange, so leaving with Esc or the browser's own controls updates it too. The Settings →
+        Fullscreen row in the game (ShoutFor17Fullscreen.jslib) targets the same wrapper.
+      - Every layer is the same dark navy (#0b0f19), including the fullscreen backdrop: no white bars anywhere.
+      - Loading screen: logo + gold progress bar, faded out when the game is running.
+      - Mouthful Mayhem → Build Playable Prototype selects this template, and WebGLTemplateBuildGuard re-selects it before
+        every Web build and checks the built index.html afterwards, so Unity's Default template is never used.
+    -->
+    <style>
+      html, body {
+        color-scheme: dark;
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0b0f19;
+        overscroll-behavior: none;
+      }
+      #sf17-root {
+        position: fixed;
+        inset: 0;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #0b0f19;
+      }
+      /* Fullscreen: the wrapper is the fullscreen element, so it (and nothing white) fills the screen. */
+      #sf17-root:fullscreen { width: 100vw; height: 100vh; background: #0b0f19; }
+      #sf17-root:-webkit-full-screen { width: 100vw; height: 100vh; background: #0b0f19; }
+      #sf17-root::backdrop { background: #0b0f19; }
+      #sf17-root::-webkit-backdrop { background: #0b0f19; }
+      #unity-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        outline: none;
+        background: #0b0f19;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #sf17-loader {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: max(18px, 3.2vh);
+        background: radial-gradient(ellipse at 50% 42%, #1b2340 0%, #0b0f19 70%);
+        transition: opacity 0.45s ease;
+        z-index: 2;
+      }
+      #sf17-loader.sf17-done {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #sf17-logo {
+        width: min(46vh, 62vw, 560px);
+        height: auto;
+        user-select: none;
+        -webkit-user-drag: none;
+        animation: sf17-bob 1.6s ease-in-out infinite;
+        filter: drop-shadow(0 1.2vh 2.4vh rgba(0, 0, 0, 0.45));
+      }
+      @keyframes sf17-bob {
+        0%, 100% { transform: translateY(0) scale(1); }
+        50% { transform: translateY(-0.8vh) scale(1.015); }
+      }
+      #sf17-bar {
+        width: min(44vh, 64vw, 520px);
+        height: 14px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.12);
+        overflow: hidden;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+      #sf17-fill {
+        width: 0%;
+        height: 100%;
+        border-radius: 7px;
+        background: linear-gradient(90deg, #cbb435, #ffd640);
+        transition: width 0.2s ease-out;
+      }
+      #sf17-status {
+        color: #efe6c4;
+        font: 700 clamp(12px, 1.6vh, 16px)/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+      }
+      #sf17-fullscreen {
+        position: absolute;
+        right: max(14px, env(safe-area-inset-right));
+        bottom: max(14px, env(safe-area-inset-bottom));
+        z-index: 3;
+        width: 46px;
+        height: 46px;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid rgba(203, 180, 53, 0.55);
+        border-radius: 10px;
+        background: rgba(11, 15, 25, 0.72);
+        color: #ffd640;
+        cursor: pointer;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+        transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease, opacity 0.2s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #sf17-fullscreen:hover { background: rgba(27, 35, 64, 0.9); border-color: #ffd640; transform: scale(1.06); }
+      #sf17-fullscreen:active { transform: scale(0.95); }
+      #sf17-fullscreen:focus-visible { outline: 2px solid #ffd640; outline-offset: 2px; }
+      #sf17-fullscreen[hidden] { display: none; }
+      #sf17-fullscreen svg { width: 24px; height: 24px; display: block; }
+      #sf17-fullscreen .sf17-exit { display: none; }
+      #sf17-fullscreen[data-fullscreen="true"] .sf17-enter { display: none; }
+      #sf17-fullscreen[data-fullscreen="true"] .sf17-exit { display: block; }
+      #sf17-error {
+        display: none;
+        max-width: min(560px, 86vw);
+        padding: 14px 18px;
+        border-radius: 10px;
+        background: rgba(190, 41, 36, 0.92);
+        color: #fff;
+        font: 500 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        text-align: center;
+        white-space: pre-line;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="sf17-root">
+      <canvas id="unity-canvas" tabindex="-1"></canvas>
+      <div id="sf17-loader">
+        <img id="sf17-logo" src="TemplateData/logo.png" alt="SHOUT FOR 17th">
+        <div id="sf17-bar"><div id="sf17-fill"></div></div>
+        <div id="sf17-status">Loading 0%</div>
+        <div id="sf17-error"></div>
+      </div>
+      <button id="sf17-fullscreen" type="button" title="Fullscreen" aria-label="Enter fullscreen" aria-pressed="false" data-fullscreen="false">
+        <svg class="sf17-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>
+        </svg>
+        <svg class="sf17-exit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>
+        </svg>
+      </button>
+    </div>
+    <script>
+      var root = document.querySelector("#sf17-root");
+      var canvas = document.querySelector("#unity-canvas");
+      var loader = document.querySelector("#sf17-loader");
+      var fill = document.querySelector("#sf17-fill");
+      var statusText = document.querySelector("#sf17-status");
+      var errorBox = document.querySelector("#sf17-error");
+
+      // Unity calls this for warnings and errors. Warnings only go to the console (no banner over the game);
+      // errors are shown on the loading screen, which is where they happen.
+      function unityShowBanner(msg, type) {
+        if (type === "error") {
+          console.error(msg);
+          errorBox.textContent = msg;
+          errorBox.style.display = "block";
+          loader.style.display = "flex";
+          loader.classList.remove("sf17-done");
+          statusText.textContent = "Couldn't start";
+        } else {
+          console.warn(msg);
+        }
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/ShouthFor17th.loader.js";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/ShouthFor17th.data.unityweb",
+        frameworkUrl: buildUrl + "/ShouthFor17th.framework.js.unityweb",
+        codeUrl: buildUrl + "/ShouthFor17th.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "DefaultCompany",
+        productName: "Mouthful Mayhem",
+        productVersion: "0.1.0",
+        showBanner: unityShowBanner,
+        // Keep the drawing buffer matched to the canvas's on-screen size (the default, stated for clarity):
+        // resizing the window, zooming the page or going fullscreen all resize the game.
+        matchWebGLToCanvasSize: true,
+      };
+
+      // ── Fullscreen button (HTML). Targets the wrapper so the canvas, loader and this button all stay visible. ──
+      var fullscreenButton = document.querySelector("#sf17-fullscreen");
+
+      function fullscreenElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement || null;
+      }
+
+      function fullscreenSupported() {
+        var request = root.requestFullscreen || root.webkitRequestFullscreen;
+        var enabled = document.fullscreenEnabled;
+        if (enabled === undefined) enabled = document.webkitFullscreenEnabled;
+        return !!request && enabled !== false;
+      }
+
+      function syncFullscreenButton() {
+        var on = !!fullscreenElement();
+        fullscreenButton.setAttribute("data-fullscreen", on ? "true" : "false");
+        fullscreenButton.setAttribute("aria-pressed", on ? "true" : "false");
+        fullscreenButton.setAttribute("aria-label", on ? "Exit fullscreen" : "Enter fullscreen");
+        fullscreenButton.title = on ? "Exit fullscreen (Esc)" : "Fullscreen";
+      }
+
+      function toggleFullscreen() {
+        try {
+          if (fullscreenElement()) {
+            var exit = document.exitFullscreen || document.webkitExitFullscreen;
+            var exited = exit && exit.call(document);
+            if (exited && exited.catch) exited.catch(function () {});
+          } else {
+            var request = root.requestFullscreen || root.webkitRequestFullscreen;
+            var entered = request && request.call(root, { navigationUI: "hide" });
+            if (entered && entered.catch) entered.catch(function (e) { console.warn("Fullscreen refused:", e); });
+          }
+        } catch (e) {
+          console.warn("Fullscreen failed:", e);
+        }
+        canvas.focus({ preventScroll: true }); // keys go back to the game, not to this button
+      }
+
+      if (fullscreenSupported()) {
+        fullscreenButton.addEventListener("click", toggleFullscreen);
+        document.addEventListener("fullscreenchange", syncFullscreenButton);
+        document.addEventListener("webkitfullscreenchange", syncFullscreenButton);
+        syncFullscreenButton();
+      } else {
+        fullscreenButton.hidden = true; // e.g. an iframe embed without allowfullscreen
+      }
+
+      // Right-click is not a game input; keep the browser menu from popping over the canvas.
+      canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      // Clicking the game gives it keyboard focus (Enter / Space / arrows on menus).
+      canvas.addEventListener("pointerdown", function () { canvas.focus({ preventScroll: true }); });
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (progress) {
+          var percent = Math.round(100 * progress);
+          fill.style.width = percent + "%";
+          statusText.textContent = percent >= 100 ? "Starting..." : "Loading " + percent + "%";
+        }).then(function (unityInstance) {
+          window.unityInstance = unityInstance;
+          fill.style.width = "100%";
+          loader.classList.add("sf17-done");
+          setTimeout(function () { if (loader.classList.contains("sf17-done")) loader.style.display = "none"; }, 600);
+          canvas.focus({ preventScroll: true });
+        }).catch(function (message) {
+          unityShowBanner(String(message), "error");
+        });
+      };
+      script.onerror = function () {
+        unityShowBanner("The game files could not be downloaded. Check your connection and reload the page.", "error");
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
